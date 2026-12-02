@@ -28,6 +28,7 @@ import {
 } from '@/lib/interview-availability';
 import { interviewFormatOf, INTERVIEW_FORMAT_LABELS } from '@/lib/interview-format';
 import { stageColor } from '@/lib/stage-colors';
+import MatchBreakdown, { MatchScoreLine } from '@/components/MatchBreakdown';
 
 type Props = {
   /** The application to show; null keeps the modal closed. */
@@ -66,12 +67,6 @@ function dateRange(start?: string | null, end?: string | null, isCurrent?: boole
   if (!from) return to;
   if (!to) return from;
   return `${from} – ${to}`;
-}
-
-function matchTone(score: number) {
-  if (score >= 70) return { bg: 'var(--chip-green-bg)', color: 'var(--chip-green-ink)', label: 'Strong match' };
-  if (score >= 40) return { bg: 'var(--chip-amber-bg)', color: 'var(--chip-amber-ink)', label: 'Fair match' };
-  return { bg: 'var(--chip-neutral-bg, #f3f4f6)', color: 'var(--chip-neutral-ink)', label: 'Weak match' };
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -257,14 +252,13 @@ export default function CandidateApplicationModal({ applicationId, onClose, onCh
             </div>
 
             <Section title="Match">
-              {app.match_score != null ? (
+              {app.match_score != null && app.match_breakdown ? (
+                <MatchBreakdown score={app.match_score} breakdown={app.match_breakdown} />
+              ) : app.match_score != null ? (
+                // Scored before the breakdown was saved with the application:
+                // show the score and the plain overlap it was shown with then.
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span style={{ ...chip, fontSize: '0.9rem', padding: '4px 12px', background: matchTone(app.match_score).bg, color: matchTone(app.match_score).color }}>
-                      {app.match_score}%
-                    </span>
-                    <span style={{ fontSize: '0.84rem', fontWeight: 600 }}>{matchTone(app.match_score).label}</span>
-                  </div>
+                  <MatchScoreLine score={app.match_score} />
                   {wanted.length > 0 && (
                     <p style={muted}>
                       <strong style={{ color: 'var(--text)' }}>Preferred skills matched:</strong>{' '}

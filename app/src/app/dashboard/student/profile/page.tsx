@@ -616,6 +616,14 @@ export default function StudentProfile() {
     background: 'var(--bg)',
   };
 
+  // Links from the dashboard's completeness notice (and Settings) point at
+  // #skills / #experience / #resumes. Those cards only exist once the profile
+  // has loaded, so the browser's own jump-to-anchor has already missed them.
+  useEffect(() => {
+    if (loading || !window.location.hash) return;
+    document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: 'start' });
+  }, [loading]);
+
   if (loading) {
     return (
       <div className="dash-main" style={{ padding: '24px', maxWidth: '1060px', margin: '0 auto' }}>
@@ -977,7 +985,7 @@ export default function StudentProfile() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
 
               {/* Skills */}
-              <div style={cardStyle}>
+              <div id="skills" style={{ ...cardStyle, scrollMarginTop: 80 }}>
                 <div style={cardHeader}>
                   <h3 style={sectionTitle}>
                     Skills{' '}
@@ -1259,7 +1267,7 @@ export default function StudentProfile() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
 
               {/* Experience */}
-              <div style={cardStyle}>
+              <div id="experience" style={{ ...cardStyle, scrollMarginTop: 80 }}>
                 <div style={cardHeader}>
                   <h3 style={sectionTitle}>Experience</h3>
                   <EditBtn onClick={() => setEditingExp(!editingExp)} editing={editingExp} />

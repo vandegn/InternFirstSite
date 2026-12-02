@@ -15,6 +15,7 @@ import {
   type SendQuote,
 } from '@/lib/outbound-recruitment';
 import type { OutboundListingSummary } from '@/lib/outbound-recruitment-service';
+import { matchBandColors } from '@/lib/matching-settings';
 
 // Outbound recruitment. Pick an outbound-enabled listing, see eligible matched
 // students (opted in, with a résumé, not yet applied) by match score, and send
@@ -234,8 +235,8 @@ export default function OutboundPage() {
                       title="Match score"
                       style={{
                         fontWeight: 700, fontSize: '0.85rem', padding: '4px 10px', borderRadius: 999,
-                        background: m.matchScore >= 70 ? 'var(--success-bg)' : 'var(--bg-light)',
-                        color: m.matchScore >= 70 ? 'var(--success-fg)' : 'var(--text-secondary)',
+                        background: matchBandColors(m.matchScore).bg,
+                        color: matchBandColors(m.matchScore).color,
                       }}
                     >
                       {m.matchScore}%

@@ -222,7 +222,8 @@ create table applications (
   student_id uuid references students(id) on delete cascade not null,
   listing_id uuid references internship_listings(id) on delete cascade not null,
   status text default 'applied' check (status in ('applied', 'reviewed', 'interviewing', 'offered', 'rejected')),
-  match_score int check (match_score between 0 and 100),  -- weighted profile match (app/src/lib/matching.ts); null if scoring failed; PPA bills only >= 70 (section 18)
+  match_score int check (match_score between 0 and 100),  -- floor-of-20 match score (app/src/lib/matching.ts), fixed at apply time; null if scoring failed
+  match_breakdown jsonb,                                  -- the breakdown behind match_score, shown to the employer (migrations/20261201_match_breakdown.sql)
   flagged_knockout boolean not null default false,        -- set by flag_knockout_answer() trigger (section 19)
   applied_at timestamptz default now() not null,
   updated_at timestamptz default now() not null,

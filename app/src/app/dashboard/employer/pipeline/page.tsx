@@ -38,6 +38,7 @@ import {
 } from '@/lib/interview-availability';
 import { PIPELINE_STAGE_PRESETS, type PipelineStagePreset } from '@/lib/constants';
 import { stageColor } from '@/lib/stage-colors';
+import { matchBandColors } from '@/lib/matching-settings';
 
 type ApplicationAnswer = {
   id: string;
@@ -89,12 +90,8 @@ const SCHEDULING_CHIP: Record<Exclude<SchedulingView['kind'], 'hidden'>, { bg: s
   confirmed:        { bg: 'var(--chip-green-bg)', color: 'var(--chip-green-ink)' },
 };
 
-// Same thresholds as the applications list: >= 70 is the PPA-qualifying band.
-function matchPill(score: number) {
-  if (score >= 70) return { bg: 'var(--success-tint)', color: 'var(--success-fg)' };
-  if (score >= 40) return { bg: 'var(--chip-amber-bg)', color: 'var(--chip-amber-ink)' };
-  return { bg: 'var(--chip-neutral-bg)', color: 'var(--chip-neutral-ink)' };
-}
+// Same bands as the applications list: Strong / Good green, Possible amber, Weak grey.
+const matchPill = (score: number) => matchBandColors(score);
 
 // PostgREST returns embedded rows as arrays or objects depending on the
 // relationship it infers, so flatten every nesting level once here rather than

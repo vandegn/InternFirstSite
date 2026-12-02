@@ -16,6 +16,7 @@ import VerificationBanner from '@/components/VerificationBanner';
 import Avatar from '@/components/Avatar';
 import CandidateApplicationModal from '@/components/CandidateApplicationModal';
 import { stageColor } from '@/lib/stage-colors';
+import { matchBandColors } from '@/lib/matching-settings';
 
 type ApplicationAnswer = {
   id: string;
@@ -77,12 +78,8 @@ type Application = {
 
 const FALLBACK_PILL = { bg: 'var(--chip-indigo-bg)', color: 'var(--chip-indigo-ink)', label: 'Applied' };
 
-// Match score badge colors: strong (>=70, the PPA-qualifying threshold), fair, weak.
-function matchPill(score: number) {
-  if (score >= 70) return { bg: 'var(--success-tint)', color: 'var(--success-fg)' };
-  if (score >= 40) return { bg: 'var(--chip-amber-bg)', color: 'var(--chip-amber-ink)' };
-  return { bg: 'var(--chip-neutral-bg)', color: 'var(--chip-neutral-ink)' };
-}
+// Match score badge colors, by band: Strong / Good green, Possible amber, Weak grey.
+const matchPill = (score: number) => matchBandColors(score);
 
 export default function EmployerApplications() {
   const [applications, setApplications] = useState<Application[]>([]);

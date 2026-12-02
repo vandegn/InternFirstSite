@@ -18,7 +18,7 @@ import type {
 const one = <T,>(v: unknown): T => (Array.isArray(v) ? v[0] : v) as T;
 
 const LISTING_COLUMNS =
-  'id, employer_id, title, status, outbound_enabled, archived_at, expires_at, description, requirements, key_responsibilities, industry, is_remote, is_hybrid, duration, preferred_skills, employers(company_name)';
+  'id, employer_id, title, status, outbound_enabled, archived_at, expires_at, description, requirements, key_responsibilities, industry, is_remote, is_hybrid, duration, preferred_skills, city, state, location, employers(company_name)';
 
 function toListing(row: Record<string, unknown>): OutboundListing {
   const employer = one<{ company_name?: string } | null>(row.employers);
@@ -65,7 +65,7 @@ export function createOutboundRepo(admin: SupabaseClient): OutboundRepo {
     async loadCandidates(listingId): Promise<OutboundCandidate[]> {
       const { data: students, error } = await admin
         .from('students')
-        .select('id, major, bio, graduation_year, school_name, school_state, profile:profiles!students_user_id_fkey(full_name, avatar_url)')
+        .select('id, major, bio, graduation_year, school_id, school_name, school_state, profile:profiles!students_user_id_fkey(full_name, avatar_url)')
         .eq('outbound_opt_in', true);
       if (error) throw new Error(error.message);
       if (!students?.length) return [];
@@ -82,9 +82,13 @@ export function createOutboundRepo(admin: SupabaseClient): OutboundRepo {
       if (eligible.length === 0) return [];
       const ids = eligible.map((s) => s.id);
 
-      const [skills, experiences, surveys, applications, sends] = await Promise.all([
+      // Everything the match score reads (lib/matching.ts). Equal-opportunity
+      // answers are never loaded here.
+      const [skills, experiences, organizations, certifications, surveys, applications, sends] = await Promise.all([
         admin.from('student_skills').select('student_id, name').in('student_id', ids),
-        admin.from('student_experiences').select('student_id, type, title, description, technologies').in('student_id', ids),
+        admin.from('student_experiences').select('student_id, type, title, organization, description, technologies').in('student_id', ids),
+        admin.from('student_organizations').select('student_id, name, role, description').in('student_id', ids),
+        admin.from('student_certifications').select('student_id, name').in('student_id', ids),
         admin
           .from('career_survey_responses')
           .select('student_id, industries, work_environments, preferred_durations, work_environment, preferred_duration, skills')
@@ -100,6 +104,8 @@ export function createOutboundRepo(admin: SupabaseClient): OutboundRepo {
       };
       const skillsBy = group(skills.data);
       const expBy = group(experiences.data);
+      const orgBy = group(organizations.data);
+      const certBy = group(certifications.data);
       const surveyBy = new Map((surveys.data ?? []).map((s) => [s.student_id, s]));
       const applied = new Set((applications.data ?? []).map((a) => a.student_id));
       const sent = new Set((sends.data ?? []).map((s) => s.student_id));
@@ -120,8 +126,17 @@ export function createOutboundRepo(admin: SupabaseClient): OutboundRepo {
           match: {
             major: s.major,
             bio: s.bio,
+            graduation_year: s.graduation_year,
+            school_id: s.school_id,
+            school_name: s.school_name,
+            school_state: s.school_state,
             skills: [...new Set([...skillNames, ...(survey?.skills ?? [])])],
-            experiences: (expBy.get(s.id) ?? []).map(({ type, title, description, technologies }) => ({ type, title, description, technologies })),
+            listed_skills: skillNames,
+            experiences: (expBy.get(s.id) ?? []).map(({ type, title, organization, description, technologies }) => ({ type, title, organization, description, technologies })),
+            organizations: (orgBy.get(s.id) ?? []).map(({ name, role, description }) => ({ name, role, description })),
+            certifications: (certBy.get(s.id) ?? []).map(({ name }) => ({ name })),
+            // loadCandidates only returns students with a current resume.
+            has_resume: true,
             survey,
           },
         };

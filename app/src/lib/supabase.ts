@@ -1,7 +1,8 @@
 import { trackProductEvent } from '@/lib/product-analytics-client';
 import { type SupabaseClient } from '@supabase/supabase-js';
 import { createBrowserClient } from '@supabase/ssr';
-import { computeMatchScore, type MatchStudentInput } from '@/lib/matching';
+import type { MatchResult, MatchStudentInput } from '@/lib/matching';
+import { profileCompleteness, type ProfileCompleteness } from '@/lib/profile-completeness';
 import { MAX_STUDENT_SKILLS, surveyIndustriesToListingIndustries, type CompType, type QuestionType } from '@/lib/constants';
 import { isFreeEmailProvider } from '@/lib/domain-signals';
 import type { InterviewFormat } from '@/lib/interview-format';
@@ -36,6 +37,22 @@ export function employerHasIconColumn(client: SupabaseClient = supabase): Promis
       .then(({ error }) => !(error && error.code === '42703'))
       .catch(() => true);
     employerIconProbes.set(client, probe);
+  }
+  return probe;
+}
+
+// applications.match_breakdown arrives with migrations/20261201_match_breakdown.sql.
+// Same idea as the icon probe above: until the column exists the breakdown is
+// simply not written or read, so applying and reviewing keep working.
+const matchBreakdownProbes = new WeakMap<SupabaseClient, Promise<boolean>>();
+export function applicationsHaveMatchBreakdown(client: SupabaseClient = supabase): Promise<boolean> {
+  let probe = matchBreakdownProbes.get(client);
+  if (!probe) {
+    probe = Promise.resolve()
+      .then(() => client.from('applications').select('match_breakdown').limit(0))
+      .then(({ error }) => !error)
+      .catch(() => false);
+    matchBreakdownProbes.set(client, probe);
   }
   return probe;
 }
@@ -963,49 +980,106 @@ async function notifyEmployerOfApplication(listingId: string, applicationId: str
   }
 }
 
-// Fetches the student's profile signal + the listing and runs the weighted
-// scorer in src/lib/matching.ts. Returns null if the listing can't be loaded
-// (a null match_score is never billed under PPA, so failure errs unbilled).
-async function computeMatchScoreForApplication(studentId: string, listingId: string): Promise<number | null> {
+// Everything the match score reads about one student, loaded with the
+// student's own session (RLS lets a student read all of it; an employer could
+// not read the survey). Equal-opportunity answers are deliberately not loaded.
+async function loadMatchStudent(studentId: string): Promise<MatchStudentInput> {
+  const [studentRes, skillsRes, expRes, orgRes, certRes, resumeRes, surveyRes] = await Promise.all([
+    supabase
+      .from('students')
+      .select('major, bio, graduation_year, school_id, school_name, school_state')
+      .eq('id', studentId)
+      .single(),
+    supabase.from('student_skills').select('name').eq('student_id', studentId),
+    supabase
+      .from('student_experiences')
+      .select('type, title, organization, description, technologies')
+      .eq('student_id', studentId),
+    supabase.from('student_organizations').select('name, role, description').eq('student_id', studentId),
+    supabase.from('student_certifications').select('name').eq('student_id', studentId),
+    supabase.from('student_resumes').select('id', { count: 'exact', head: true }).eq('student_id', studentId),
+    supabase
+      .from('career_survey_responses')
+      .select('industries, work_environments, preferred_durations, work_environment, preferred_duration, skills')
+      .eq('student_id', studentId)
+      .maybeSingle(),
+  ]);
+
+  const survey = surveyRes.data ?? null;
+  const listed = (skillsRes.data ?? []).map((row) => row.name as string);
+  return {
+    major: studentRes.data?.major ?? null,
+    bio: studentRes.data?.bio ?? null,
+    graduation_year: studentRes.data?.graduation_year ?? null,
+    school_id: studentRes.data?.school_id ?? null,
+    school_name: studentRes.data?.school_name ?? null,
+    school_state: studentRes.data?.school_state ?? null,
+    skills: [...new Set([...listed, ...((survey?.skills ?? []) as string[])])],
+    listed_skills: listed,
+    experiences: expRes.data ?? [],
+    organizations: orgRes.data ?? [],
+    certifications: certRes.data ?? [],
+    has_resume: (resumeRes.count ?? 0) > 0,
+    survey,
+  };
+}
+
+// Runs the scorer in src/lib/matching.ts for one student and listing. Returns
+// null if the listing can't be loaded. The scorer (and the skills catalog it
+// reads) is imported on demand so it stays out of every other page's bundle.
+async function computeMatchForApplication(studentId: string, listingId: string): Promise<MatchResult | null> {
   try {
-    const [listingRes, studentRes, skillsRes, expRes, surveyRes] = await Promise.all([
+    const [{ computeMatch }, listingRes, student] = await Promise.all([
+      import('@/lib/matching'),
       supabase
         .from('internship_listings')
-        .select('title, description, requirements, key_responsibilities, industry, is_remote, is_hybrid, duration, preferred_skills')
+        .select('title, description, requirements, key_responsibilities, industry, is_remote, is_hybrid, duration, preferred_skills, city, state, location')
         .eq('id', listingId)
         .single(),
-      supabase.from('students').select('major, bio').eq('id', studentId).single(),
-      supabase.from('student_skills').select('name').eq('student_id', studentId),
-      supabase.from('student_experiences').select('type, title, description, technologies').eq('student_id', studentId),
-      supabase
-        .from('career_survey_responses')
-        .select('industries, work_environments, preferred_durations, work_environment, preferred_duration, skills')
-        .eq('student_id', studentId)
-        .maybeSingle(),
+      loadMatchStudent(studentId),
     ]);
     if (listingRes.error || !listingRes.data) return null;
-
-    const survey = surveyRes.data ?? null;
-    const skillNames = (skillsRes.data ?? []).map((s) => s.name);
-    const student: MatchStudentInput = {
-      major: studentRes.data?.major ?? null,
-      bio: studentRes.data?.bio ?? null,
-      skills: [...new Set([...skillNames, ...(survey?.skills ?? [])])],
-      experiences: expRes.data ?? [],
-      survey,
-    };
-    return computeMatchScore(student, listingRes.data);
+    return computeMatch(student, listingRes.data);
   } catch (e) {
-    console.error('[computeMatchScoreForApplication] failed', e);
+    console.error('[computeMatchForApplication] failed', e);
     return null;
   }
 }
 
+// The match columns for a new application row: the score, and the breakdown
+// behind it once the database has somewhere to keep it.
+async function matchColumnsForApplication(studentId: string, listingId: string) {
+  const [match, hasBreakdown] = await Promise.all([
+    computeMatchForApplication(studentId, listingId),
+    applicationsHaveMatchBreakdown(),
+  ]);
+  return {
+    match_score: match?.total ?? null,
+    ...(hasBreakdown && match ? { match_breakdown: match } : {}),
+  };
+}
+
+// The six-section completeness behind the dashboard's "Complete your profile
+// for better matching" notice. Uses the same function as the match score.
+export async function getProfileCompleteness(studentId: string): Promise<ProfileCompleteness> {
+  const student = await loadMatchStudent(studentId);
+  return profileCompleteness({
+    school_name: student.school_name,
+    major: student.major,
+    graduation_year: student.graduation_year,
+    bio: student.bio,
+    listedSkillCount: (student.listed_skills ?? []).length,
+    experiences: student.experiences,
+    hasResume: Boolean(student.has_resume),
+    survey: student.survey,
+  });
+}
+
 export async function applyToListing(studentId: string, listingId: string) {
-  const matchScore = await computeMatchScoreForApplication(studentId, listingId);
+  const match = await matchColumnsForApplication(studentId, listingId);
   const { data, error } = await supabase
     .from('applications')
-    .insert({ student_id: studentId, listing_id: listingId, match_score: matchScore })
+    .insert({ student_id: studentId, listing_id: listingId, ...match })
     .select()
     .single();
   if (error) throw error;
@@ -1741,8 +1815,8 @@ export async function applyToListingWithResume(
   resumeId: string | null,
   answers: ApplicationAnswerInput[] = []
 ) {
-  const matchScore = await computeMatchScoreForApplication(studentId, listingId);
-  const row: any = { student_id: studentId, listing_id: listingId, match_score: matchScore };
+  const match = await matchColumnsForApplication(studentId, listingId);
+  const row: any = { student_id: studentId, listing_id: listingId, ...match };
   if (resumeId) row.resume_id = resumeId;
   const { data, error } = await supabase
     .from('applications')
@@ -2597,10 +2671,11 @@ export async function getApplicationScheduling(applicationId: string) {
 // the application itself (answers, resume, stage, listing) plus the
 // candidate's profile, education, experience, skills and certifications.
 export async function getApplicationForReview(applicationId: string) {
+  const breakdown = (await applicationsHaveMatchBreakdown()) ? 'match_breakdown,' : '';
   const { data, error } = await supabase
     .from('applications')
-    .select(`
-      id, status, stage_id, match_score, flagged_knockout, applied_at, updated_at,
+    .select(cardSelect(`
+      id, status, stage_id, match_score, ${breakdown} flagged_knockout, applied_at, updated_at,
       resume:student_resumes(id, name),
       answers:application_answers(
         id, answer_text, answer_options, storage_path,
@@ -2609,7 +2684,7 @@ export async function getApplicationForReview(applicationId: string) {
       listing:internship_listings!inner(id, title, employer_id, industry, preferred_skills),
       stage:pipeline_stages!applications_stage_id_fkey(id, label, color_bg, color_text, position, stage_type),
       student:students!inner(id, user_id)
-    `)
+    `))
     .eq('id', applicationId)
     .maybeSingle();
   if (error || !data) return null;
@@ -2621,6 +2696,11 @@ export async function getApplicationForReview(applicationId: string) {
 
   return {
     ...(row as { id: string; status: string; stage_id: string | null; match_score: number | null; flagged_knockout: boolean | null; applied_at: string; updated_at: string }),
+    // The breakdown behind match_score, saved when the student applied. Null
+    // on applications scored before the Nov 2026 formula.
+    match_breakdown: ((row.match_breakdown as MatchResult | null | undefined)?.version === 2
+      ? (row.match_breakdown as MatchResult)
+      : null),
     resume: one<{ id: string; name: string } | null>(row.resume) ?? null,
     answers: ((row.answers ?? []) as Record<string, unknown>[])
       .map(a => ({ ...a, question: one(a.question) ?? null }))

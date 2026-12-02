@@ -10,6 +10,7 @@ import {
   getStudentStats,
   getStudentApplications,
   getCareerSurvey,
+  getProfileCompleteness,
   upsertCareerSurvey,
   getStudentInterviews,
   respondToInterview,
@@ -22,6 +23,8 @@ import type { PipelineStage, StudentOffer } from '@/lib/supabase';
 import Calendar from '@/components/Calendar';
 import type { CalendarEvent } from '@/components/Calendar';
 import CareerSurveyModal from '@/components/CareerSurveyModal';
+import ProfileCompletenessNotice from '@/components/ProfileCompletenessNotice';
+import type { ProfileCompleteness } from '@/lib/profile-completeness';
 import type { CareerSurveyFormData } from '@/components/CareerSurveyModal';
 import InterviewBanner from '@/components/InterviewBanner';
 import InterviewResponseModal from '@/components/InterviewResponseModal';
@@ -184,9 +187,9 @@ export default function StudentDashboard() {
   const [profileName, setProfileName] = useState('');
   const [studentId, setStudentId] = useState<string | null>(null);
   const [studentUserId, setStudentUserId] = useState<string | null>(null);
-  const [surveyCompleted, setSurveyCompleted] = useState(false);
-  const [surveyLoaded, setSurveyLoaded] = useState(false);
-  const [bannerDismissed, setBannerDismissed] = useState(false);
+  // Drives the "Complete your profile for better matching" notice. Null
+  // until the saved profile has been read, so the notice never flashes.
+  const [completeness, setCompleteness] = useState<ProfileCompleteness | null>(null);
   const [surveyOpen, setSurveyOpen] = useState(false);
   const [interviewModalId, setInterviewModalId] = useState<string | null>(null);
 
@@ -248,6 +251,23 @@ export default function StudentDashboard() {
     return [...deadlines, ...interviews];
   }, [studentApplications, studentInterviews]);
 
+  // An already-open dashboard re-reads completeness when the student returns
+  // to it, so the notice clears (or returns) without a reload.
+  useEffect(() => {
+    if (!studentId) return;
+    const refresh = () => {
+      if (document.visibilityState === 'visible') {
+        getProfileCompleteness(studentId).then(setCompleteness).catch(() => {});
+      }
+    };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [studentId]);
+
   useEffect(() => {
     async function fetchUserData() {
       const { data: { user } } = await supabase.auth.getUser();
@@ -268,10 +288,7 @@ export default function StudentDashboard() {
         setStudentId(student.id);
         setStudentUserId(user.id);
         const existingSurvey = await getCareerSurvey(student.id);
-        if (existingSurvey) {
-          setSurveyCompleted(true);
-        }
-        setSurveyLoaded(true);
+        getProfileCompleteness(student.id).then(setCompleteness).catch(() => {});
         const surveyIndustries = existingSurvey?.industries ?? [];
         const [stats, apps, interviews, recs, offerRows] = await Promise.all([
           getStudentStats(student.id),
@@ -354,71 +371,8 @@ export default function StudentDashboard() {
         />
       )}
 
-      {/* ── Survey Banner ── */}
-      {surveyLoaded && !surveyCompleted && !bannerDismissed && (
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '14px',
-          padding: '14px 20px',
-          marginBottom: '24px',
-          background: 'var(--accent-light, #eef5da)',
-          border: '1px solid rgba(159, 198, 60, 0.25)',
-          borderRadius: '10px',
-          borderLeft: '4px solid var(--accent, #9FC63C)',
-        }}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent-dark, #8ab32e)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
-            <line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>
-          </svg>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text)', marginBottom: '2px' }}>
-              Complete your career goals survey
-            </div>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-              Help us match you with better internship opportunities tailored to your interests.
-            </div>
-          </div>
-          <button
-            onClick={() => setSurveyOpen(true)}
-            style={{
-              padding: '7px 16px',
-              background: 'var(--accent, #9FC63C)',
-              color: 'var(--on-accent)',
-              borderRadius: '8px',
-              fontSize: '0.8rem',
-              fontWeight: 600,
-              border: 'none',
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-              transition: 'opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-              flexShrink: 0,
-            }}
-          >
-            Take survey
-          </button>
-          <button
-            onClick={() => setBannerDismissed(true)}
-            style={{
-              background: 'none',
-              border: 'none',
-              padding: '4px',
-              cursor: 'pointer',
-              color: 'var(--text-secondary)',
-              borderRadius: '6px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-            aria-label="Dismiss survey"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
-          </button>
-        </div>
-      )}
+      {/* ── Profile completeness: stays until all six sections are complete ── */}
+      <ProfileCompletenessNotice completeness={completeness} onOpenSurvey={() => setSurveyOpen(true)} />
 
       {/* Stats: 3 stat cards — each one links to the list it counts */}
       <div className="dash-stats">
@@ -853,8 +807,10 @@ export default function StudentDashboard() {
           if (!studentId) return;
           try {
             await upsertCareerSurvey(studentId, data);
-            setSurveyCompleted(true);
             setSurveyOpen(false);
+            // The survey is one of the six sections: re-read so the notice
+            // updates (or goes) straight away.
+            getProfileCompleteness(studentId).then(setCompleteness).catch(() => {});
           } catch (err) {
             console.error('Failed to save survey:', err);
           }

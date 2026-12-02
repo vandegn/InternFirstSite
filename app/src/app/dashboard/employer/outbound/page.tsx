@@ -140,9 +140,9 @@ export default function OutboundPage() {
 
       {listingsError && <div className="auth-error" style={{ display: 'block', marginBottom: 16 }}>{listingsError}</div>}
 
-      {listings === null ? (
+      {listingsError ? null : listings === null ? (
         <p style={{ color: 'var(--text-secondary)' }}>Loading…</p>
-      ) : listings.length === 0 && !listingsError ? (
+      ) : listings.length === 0 ? (
         <div className="profile-card" style={{ padding: 28, textAlign: 'center' }}>
           <p style={{ margin: '0 0 14px', color: 'var(--text-secondary)' }}>
             None of your listings have Outbound Recruitment turned on.

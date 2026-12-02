@@ -1,5 +1,6 @@
 'use client';
 
+import OutboundNotice from '@/components/OutboundNotice';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import {
@@ -342,6 +343,7 @@ export default function StudentDashboard() {
 
   return (
     <>
+      <OutboundNotice studentId={studentId} />
       {/* ── Interview Banner ── */}
       {pendingInterviews.length > 0 && (
         <InterviewBanner

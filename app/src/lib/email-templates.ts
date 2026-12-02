@@ -108,3 +108,25 @@ export function teamInviteEmail(opts: {
   );
   return { subject, html };
 }
+
+// Outbound recruitment: an employer sent this student a listing. One email per
+// send — outbound-recruitment-service.ts claims it so a retry never repeats it.
+export function outboundInvitationEmail(opts: {
+  studentName: string;
+  companyName: string;
+  listingTitle: string;
+  listingUrl: string;
+}) {
+  const subject = `${opts.companyName} invited you to apply: ${opts.listingTitle}`;
+  const greeting = opts.studentName ? `Hi ${escapeHtml(opts.studentName.split(' ')[0])},` : 'Hi,';
+  const html = shell(
+    `${escapeHtml(opts.companyName)} sent you an internship`,
+    `<p>${greeting}</p>
+     <p><strong>${escapeHtml(opts.companyName)}</strong> found you in their matches and invited you to apply for
+     <strong>${escapeHtml(opts.listingTitle)}</strong> on InternFirst. It's also waiting in your Messages.</p>
+     <p>You're getting this because you turned on inbound recruitment messages. You can turn them off any time in Settings.</p>`,
+    opts.listingUrl,
+    'View the internship',
+  );
+  return { subject, html };
+}

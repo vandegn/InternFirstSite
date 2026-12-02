@@ -35,6 +35,8 @@ import ListingCustomBlocks, { ListingBanner, RoleTagPills } from '@/components/L
 import LocationPicker, { EMPTY_LOCATION, type LocationValue } from '@/components/LocationPicker';
 import CompanyMark from '@/components/CompanyMark';
 import CompanyIconPrompt from '@/components/CompanyIconPrompt';
+import RecruitmentMethods from '@/components/RecruitmentMethods';
+import { DEFAULT_RECRUITMENT_METHODS, type RecruitmentMethods as RecruitmentMethodsValue } from '@/lib/outbound-recruitment';
 
 export default function NewListingPage() {
   const router = useRouter();
@@ -99,6 +101,9 @@ export default function NewListingPage() {
   // enforces that, not just this form.
   const [publishMode, setPublishMode] = useState<'now' | 'draft' | 'schedule'>('now');
   const [publishAt, setPublishAt] = useState('');
+
+  // Inbound only by default. Saving with Inbound on locks it on (DB trigger).
+  const [methods, setMethods] = useState<RecruitmentMethodsValue>(DEFAULT_RECRUITMENT_METHODS);
 
   useEffect(() => {
     async function fetchEmployer() {
@@ -189,6 +194,12 @@ export default function NewListingPage() {
         role_tags: roleTags,
         banner_url: bannerUrl,
         accent_color: accentColor,
+        // Only written when they differ from the column defaults (inbound on,
+        // outbound off), so the plain posting path still works on a database
+        // that hasn't run 20261201_outbound_recruitment.sql yet.
+        ...(methods.inbound !== DEFAULT_RECRUITMENT_METHODS.inbound || methods.outbound !== DEFAULT_RECRUITMENT_METHODS.outbound
+          ? { inbound_enabled: methods.inbound, outbound_enabled: methods.outbound }
+          : {}),
       };
 
       // Pilot phase: every posting is free. Leaving pricing_model null is the
@@ -404,6 +415,8 @@ export default function NewListingPage() {
                 </small>
               </div>
             </div>
+
+            <RecruitmentMethods value={methods} onChange={setMethods} />
 
             {/* ── When to publish ── */}
             <div className="form-group" style={{ marginTop: '8px', paddingTop: '20px', borderTop: '1px solid var(--border)' }}>

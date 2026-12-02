@@ -6,6 +6,7 @@ import { supabase, getConversations, getMessagesWith, sendMessage, markMessagesA
 import Avatar from '@/components/Avatar';
 import AvailabilityRequestCard from '@/components/AvailabilityRequestCard';
 import OfferMessageCard from '@/components/OfferMessageCard';
+import InboundListingCard from '@/components/InboundListingCard';
 
 type Conversation = {
   otherUserId: string;
@@ -31,6 +32,8 @@ type Message = {
   // Set when this message carries an offer — same treatment, offer card in
   // place of the bubble.
   offer_id: string | null;
+  // Set when an employer sent the student a listing (Outbound recruitment).
+  outbound_send_id?: string | null;
   sender: {
     full_name: string;
     avatar_url: string | null;
@@ -342,6 +345,15 @@ export default function Inbox({ backLink, backLabel }: { backLink: string; backL
                       return (
                         <div key={msg.id} style={{ display: 'flex', justifyContent: isMine ? 'flex-end' : 'flex-start' }}>
                           <OfferMessageCard offerId={msg.offer_id} canRespond={!isMine} />
+                        </div>
+                      );
+                    }
+
+                    // An "Inbound Listing": the employer sent the student a posting.
+                    if (msg.outbound_send_id) {
+                      return (
+                        <div key={msg.id} style={{ display: 'flex', justifyContent: isMine ? 'flex-end' : 'flex-start' }}>
+                          <InboundListingCard sendId={msg.outbound_send_id} fallback={msg.body} isMine={isMine} />
                         </div>
                       );
                     }

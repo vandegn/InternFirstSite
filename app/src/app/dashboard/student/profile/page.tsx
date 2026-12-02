@@ -1055,8 +1055,8 @@ export default function StudentProfile() {
                 )}
               </div>
 
-              {/* Resume */}
-              <div style={cardStyle}>
+              {/* Resume — #resumes is the target of Settings' "Upload Resume" */}
+              <div id="resumes" style={{ ...cardStyle, scrollMarginTop: 80 }}>
                 <div style={cardHeader}>
                   <h3 style={sectionTitle}>Resume</h3>
                   <EditBtn onClick={() => setEditingResume(!editingResume)} editing={editingResume} />

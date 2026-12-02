@@ -58,17 +58,20 @@ export type TeamCapability =
   | 'view_candidates'
   | 'message_candidates'
   | 'schedule_interviews'
-  | 'view_team_history';   // the team audit trail
+  | 'view_team_history'    // the team audit trail
+  | 'outbound_recruit';    // send listings to matched students (Outbound tab);
+                           // mirrored in send_outbound_listing's role check
 
 const ALL_CAPABILITIES: TeamCapability[] = [
   'manage_team', 'edit_company', 'manage_listings', 'manage_pipeline',
   'view_candidates', 'message_candidates', 'schedule_interviews', 'view_team_history',
+  'outbound_recruit',
 ];
 
 export const ROLE_CAPABILITIES: Record<EmployerRole, TeamCapability[]> = {
   master_admin: ALL_CAPABILITIES,
-  recruiting_lead: ['manage_listings', 'manage_pipeline', 'view_candidates', 'message_candidates', 'schedule_interviews'],
-  recruiter: ['manage_pipeline', 'view_candidates', 'message_candidates', 'schedule_interviews'],
+  recruiting_lead: ['manage_listings', 'manage_pipeline', 'view_candidates', 'message_candidates', 'schedule_interviews', 'outbound_recruit'],
+  recruiter: ['manage_pipeline', 'view_candidates', 'message_candidates', 'schedule_interviews', 'outbound_recruit'],
   hiring_manager: ['view_candidates', 'message_candidates', 'schedule_interviews'],
   interviewer: ['view_candidates', 'schedule_interviews'],
   approver: ['view_candidates'],

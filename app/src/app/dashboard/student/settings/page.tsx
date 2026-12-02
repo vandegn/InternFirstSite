@@ -12,6 +12,7 @@ import CareerSurveyModal from '@/components/CareerSurveyModal';
 import DeleteAccountDialog from '@/components/DeleteAccountDialog';
 import PasswordStrengthMeter from '@/components/PasswordStrengthMeter';
 import ThemePicker from '@/components/ThemePicker';
+import OutboundConsentSetting from '@/components/OutboundConsentSetting';
 import { validatePassword, MIN_PASSWORD_LENGTH } from '@/lib/password';
 import type { CareerSurveyFormData } from '@/components/CareerSurveyModal';
 
@@ -33,6 +34,7 @@ const SECTIONS: { id: string; label: string; danger?: boolean; icon: React.React
   { id: 'account', label: 'Account', icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> },
   { id: 'career', label: 'Career Preferences', icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg> },
   { id: 'eeo', label: 'Equal Employment', icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> },
+  { id: 'recruitment', label: 'Recruiter Invitations', icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg> },
   { id: 'notifications', label: 'Notifications', icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg> },
   { id: 'appearance', label: 'Appearance', icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg> },
   { id: 'privacy', label: 'Privacy', icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> },
@@ -73,6 +75,12 @@ export default function StudentSettings() {
 
   // Work experience is edited on the profile page, which owns everything an
   // employer sees. Settings stays account-level.
+
+  // ?section=recruitment — where the one-time recruiter-invitations notice sends students.
+  useEffect(() => {
+    const section = new URLSearchParams(window.location.search).get('section');
+    if (section && SECTIONS.some((s) => s.id === section)) setActiveSection(section);
+  }, []);
 
   useEffect(() => {
     async function fetchData() {
@@ -411,6 +419,18 @@ export default function StudentSettings() {
         </a>
       </div>
 
+      )}
+
+      {/* Recruiter invitations (outbound recruitment consent) */}
+      {activeSection === 'recruitment' && (
+      <div className="profile-card" style={{ padding: '28px' }}>
+        <h3 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '4px' }}>Recruiter Invitations</h3>
+        <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '12px', lineHeight: 1.5 }}>
+          Let employers send you internships that match your profile. Invitations arrive in
+          your Messages and by email. Turning this off stops new invitations right away.
+        </p>
+        {studentId && <OutboundConsentSetting studentId={studentId} />}
+      </div>
       )}
 
       {/* Notifications */}

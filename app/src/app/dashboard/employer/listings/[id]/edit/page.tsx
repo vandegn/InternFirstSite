@@ -30,6 +30,8 @@ import ListingBrandingFields from '@/components/ListingBrandingFields';
 import ListingCustomBlocks, { ListingBanner, RoleTagPills } from '@/components/ListingCustomBlocks';
 import LocationPicker, { EMPTY_LOCATION, locationFromListing, type LocationValue } from '@/components/LocationPicker';
 import CompanyMark from '@/components/CompanyMark';
+import RecruitmentMethods from '@/components/RecruitmentMethods';
+import { DEFAULT_RECRUITMENT_METHODS, type RecruitmentMethods as RecruitmentMethodsValue } from '@/lib/outbound-recruitment';
 
 const LISTING_STATUS_COLORS: Record<string, { bg: string; color: string }> = {
   active: { bg: 'var(--chip-green-bg)', color: 'var(--chip-green-ink)' },
@@ -79,6 +81,9 @@ export default function EditListingPage() {
   const [bannerUrl, setBannerUrl] = useState<string | null>(null);
   const [accentColor, setAccentColor] = useState<string | null>(null);
   const [roleTags, setRoleTags] = useState<string[]>([]);
+  const [methods, setMethods] = useState<RecruitmentMethodsValue>(DEFAULT_RECRUITMENT_METHODS);
+  const [savedMethods, setSavedMethods] = useState<RecruitmentMethodsValue>(DEFAULT_RECRUITMENT_METHODS);
+  const [inboundLocked, setInboundLocked] = useState(true);
   const [applicantCount, setApplicantCount] = useState(0);
 
   // Company identity for the student preview — the listing belongs to the
@@ -131,6 +136,14 @@ export default function EditListingPage() {
         setAccentColor(listing.accent_color ?? null);
         setRoleTags(listing.role_tags ?? []);
         setPostedAt(listing.created_at ?? null);
+        // Columns from 20261201_outbound_recruitment.sql; absent before it runs.
+        const loadedMethods = {
+          inbound: listing.inbound_enabled ?? true,
+          outbound: listing.outbound_enabled ?? false,
+        };
+        setMethods(loadedMethods);
+        setSavedMethods(loadedMethods);
+        setInboundLocked(listing.inbound_locked ?? loadedMethods.inbound);
 
         const [loadedSections, loadedQuestions] = await Promise.all([
           getListingSections(id),
@@ -194,6 +207,10 @@ export default function EditListingPage() {
         role_tags: roleTags,
         banner_url: bannerUrl,
         accent_color: accentColor,
+        // Only when changed, so editing still works before the migration.
+        ...(methods.inbound !== savedMethods.inbound || methods.outbound !== savedMethods.outbound
+          ? { inbound_enabled: methods.inbound, outbound_enabled: methods.outbound }
+          : {}),
       });
 
       await replaceListingSections(id, sections);
@@ -408,6 +425,8 @@ export default function EditListingPage() {
                 if (patch.roleTags !== undefined) setRoleTags(patch.roleTags);
               }}
             />
+
+            <RecruitmentMethods value={methods} onChange={setMethods} inboundLocked={inboundLocked} />
 
             <button
               type="submit"

@@ -5004,3 +5004,14 @@ img { max-width: 100%; height: auto; display: block; }
     .guide-header h1 { font-size: 1.65rem; }
     .guide-page { padding-top: 24px; }
 }
+
+/* Outbound recruitment: listing picker beside the match list; stacks on phones. */
+.outbound-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) 1fr;
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 768px) {
+  .outbound-layout { grid-template-columns: 1fr; }
+}

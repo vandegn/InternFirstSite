@@ -402,6 +402,10 @@ export async function createListing(listing: {
   // Set only on status='scheduled'. publish_due_listings (pg_cron, every 15
   // min) flips the listing to active once this passes.
   publish_at?: string | null;
+  // Recruitment methods (20261201_outbound_recruitment.sql). Saving with
+  // inbound on locks it on; at least one must be on.
+  inbound_enabled?: boolean;
+  outbound_enabled?: boolean;
   // Billing columns (pricing_model, applicant_quota, cpa_cents,
   // payment_status) still exist on the table but are never written during the
   // pilot — every posting is free. Leaving pricing_model null is the existing
@@ -1570,6 +1574,59 @@ export async function getStudentStats(studentId: string) {
 
 // ---- Update student profile ----
 
+// ---- Outbound recruitment: the student's side ----
+// "Ability to receive inbound recruitment messages". Off by default; turning it
+// on is consent for matched employers to view the resume and send a listing.
+// Eligibility also needs a current resume — that is checked live by the
+// outbound routes, so deleting the last resume ends eligibility at once.
+// See lib/outbound-recruitment.ts and migrations/20261201_outbound_recruitment.sql.
+
+export type OutboundSettings = {
+  optIn: boolean;
+  noticeDismissed: boolean;
+  resumeCount: number;
+};
+
+export async function getOutboundSettings(studentId: string): Promise<OutboundSettings | null> {
+  const [{ data, error }, { count }] = await Promise.all([
+    supabase
+      .from('students')
+      .select('outbound_opt_in, outbound_notice_dismissed_at')
+      .eq('id', studentId)
+      .maybeSingle(),
+    supabase
+      .from('student_resumes')
+      .select('id', { count: 'exact', head: true })
+      .eq('student_id', studentId)
+      .not('storage_path', 'is', null),
+  ]);
+  // Before the 20261201 migration the columns don't exist: hide the feature.
+  if (error || !data) return null;
+  return {
+    optIn: !!data.outbound_opt_in,
+    noticeDismissed: !!data.outbound_notice_dismissed_at,
+    resumeCount: count ?? 0,
+  };
+}
+
+export async function setOutboundOptIn(studentId: string, optIn: boolean) {
+  const { error } = await supabase
+    .from('students')
+    .update({ outbound_opt_in: optIn, outbound_opt_in_at: optIn ? new Date().toISOString() : null })
+    .eq('id', studentId);
+  if (error) throw error;
+}
+
+// Opening or dismissing the one-time notice records that it was seen. It never
+// grants consent.
+export async function dismissOutboundNotice(studentId: string) {
+  const { error } = await supabase
+    .from('students')
+    .update({ outbound_notice_dismissed_at: new Date().toISOString() })
+    .eq('id', studentId);
+  if (error) throw error;
+}
+
 export async function updateStudent(studentId: string, fields: {
   major?: string;
   graduation_year?: number;
@@ -2129,6 +2186,8 @@ export async function updateListing(listingId: string, fields: {
   // and starts the posting window — see handlePublishNow on posted-jobs.
   publish_at?: string | null;
   expires_at?: string | null;
+  inbound_enabled?: boolean;
+  outbound_enabled?: boolean;
 }) {
   const { data, error } = await supabase
     .from('internship_listings')

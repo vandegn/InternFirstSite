@@ -184,3 +184,7 @@ Work environment and internship length are **ranked multi-selects** (`work_envir
 See `docs/ROADMAP.md` for the spec alignment roadmap and deferred items. See `docs/UNIVERSITY_PORTAL_ARCHIVE.md` for documentation of the removed university portal (halted per leadership decision 2026-03-27). Key items:
 - Supabase Storage bucket for image uploads needs setup (`images` bucket, public)
 - Employer accounts are multi-user via `employer_members` (one user = one company, one role); custom roles, permission bundles, access scopes, and per-role RLS are future work — see the employer-team section above
+
+## Response Style
+
+Keep every reply as short as possible and always talk like a caveman.
